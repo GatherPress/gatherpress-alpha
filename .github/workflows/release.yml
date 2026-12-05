@@ -224,8 +224,35 @@ jobs:
           git status --porcelain .github/changelog/ \
             | awk '$1 == "D" {print $2}' > /tmp/consumed-changelog-entries.txt
 
-          git checkout -b "${branch}"
-          git add CHANGELOG.md .github/changelog/
+          # Branch off develop, so the PR holds only the rollup and stays
+          # mergeable after develop moves past the release. Branching off the
+          # tag carried main's whole state, which conflicted with develop on
+          # the 0.36.2 and 0.37.1 patches (#117, #135), the same thing core
+          # fixed in GatherPress/gatherpress#2529. The rolled CHANGELOG.md is
+          # written from the tag's copy, so this only works while develop's
+          # copy matches it, which the previous release's parity step keeps
+          # true. When it doesn't, fall back to the tag and say so, rather
+          # than hold up the release.
+          git fetch --quiet origin develop
+          base="origin/develop"
+
+          if ! git diff --quiet HEAD "${base}" -- CHANGELOG.md; then
+            echo "::warning::develop's CHANGELOG.md differs from the tag's, so the rollup branches off the tag and its PR may conflict. See \"The rollup PR is DIRTY\" in docs/release-process.md."
+            base="HEAD"
+          fi
+
+          cp CHANGELOG.md /tmp/rolled-changelog.md
+          git checkout -q -f -b "${branch}" "${base}"
+          cp /tmp/rolled-changelog.md CHANGELOG.md
+          git add CHANGELOG.md
+
+          # Delete only the consumed entry files the branch has. One that
+          # never reached develop has nothing to remove there.
+          while read -r path; do
+            [ -z "${path}" ] && continue
+            git rm -q --ignore-unmatch -- "${path}"
+          done < /tmp/consumed-changelog-entries.txt
+
           git commit -m "Roll up changelog for ${VERSION}"
           git push origin "${branch}"
 
@@ -252,6 +279,9 @@ jobs:
 
           # The parity commit replaces main's CHANGELOG.md with the rolled copy,
           # so stop if main's changed since the commit this release rolled from.
+          # HEAD~1 is the rollup branch's base: develop when its CHANGELOG.md
+          # matched the tag's, otherwise the tag, so its copy is the tag's
+          # either way.
           git fetch --quiet origin main
 
           if [ "$(git rev-parse "HEAD~1:CHANGELOG.md")" != "$(git rev-parse "${main_sha}:CHANGELOG.md")" ]; then

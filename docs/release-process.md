@@ -131,7 +131,7 @@ git push origin 0.34.0
     - Appends `[#NNNN]` to each entry, taken from the subject of the commit that added its entry file. Changelogger's own `--add-pr-num` follows `main`'s first-parent history, which on a stable release credits every entry to the release merge.
     - Aggregates every file in `.github/changelog/` into a new `## [0.34.0] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
     - **Deletes** the entry files so the next cycle starts clean.
-3. Commits the rolled-up `CHANGELOG.md` + the deleted entry files to a new `release/0.34.0` branch and **opens an auto-PR back to `develop`** for the release manager to merge after the release ships. It also opens **`sync/0.34.0-changelog-parity` against `main`** with the same changelog changes, which is not on auto-merge. Both PRs carry the `Skip Changelog` label so the changelog gate doesn't block them.
+3. Commits the rolled-up `CHANGELOG.md` + the deleted entry files to a new `release/0.34.0` branch and **opens an auto-PR back to `develop`** for the release manager to merge after the release ships. The branch is cut from `develop`, so the PR holds only the rollup: the new section and its link line, and the consumed entry files `develop` has. That needs `develop`'s `CHANGELOG.md` to match the tag's, which the previous release's parity PR keeps true; when it doesn't, the run warns and branches from the tag instead (see "The rollup PR is DIRTY" below). It also opens **`sync/0.34.0-changelog-parity` against `main`** with the same changelog changes, which is not on auto-merge. Both PRs carry the `Skip Changelog` label so the changelog gate doesn't block them.
 4. Builds `gatherpress-alpha.0.34.0.zip`.
 5. Extracts the newly-written `[0.34.0]` section from `CHANGELOG.md` as the release body.
 6. Creates a GitHub **Release** with the zip attached, marked as **latest**.
@@ -172,6 +172,26 @@ gh pr create \
   --body "Automated rollup of .github/changelog/* entries." \
   --label "Skip Changelog"
 ```
+
+### The rollup PR is DIRTY
+
+The run warned that `develop`'s `CHANGELOG.md` differs from the tag's, so
+`release/X.Y.Z` was cut from the tag and carries `main`'s whole state:
+merged into `develop`, it would set the version header back and repeat
+changelog sections. Don't merge it. Build the rollup on `develop` by hand
+instead, the way #118 did for 0.36.2 and #137 for 0.37.1:
+
+```bash
+git fetch origin
+git checkout -b rollup/X.Y.Z origin/develop
+```
+
+Add the `## [X.Y.Z]` section and its `[X.Y.Z]:` link line to `CHANGELOG.md`
+exactly as `release/X.Y.Z` wrote them, delete any consumed entry file that
+is still on `develop`, then open the PR against `develop`, squash-merge it,
+and close the workflow's PR without merging. Then find out why the two
+copies differed, usually a parity PR that was never merged, so the next
+release branches from `develop` again.
 
 ### I tagged the wrong commit
 
