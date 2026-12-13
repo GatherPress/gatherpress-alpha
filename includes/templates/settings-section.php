@@ -95,6 +95,17 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 </p>
 
 <details class="gatherpress-alpha-version" open>
+	<summary><?php esc_html_e( 'Version 0.38.0 Fixes', 'gatherpress-alpha' ); ?><?php $gatherpress_alpha_badge( $gatherpress_alpha_is_pending( '0.38.0' ) ); ?></summary>
+
+	<p><strong><?php esc_html_e( 'Venue Map Renamed to Map:', 'gatherpress-alpha' ); ?></strong></p>
+	<p><?php esc_html_e( 'GatherPress 0.38.0 renamed the Venue Map block to the Map block. Inside a Venue block it is the Venue Map, and placed directly in a Query Loop it is the new Event Map. The block\'s settings are unchanged. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<ul>
+		<li><?php esc_html_e( 'Rename saved Venue Map blocks to the Map block in posts, events, venues, templates, template parts, patterns, and block widgets, including those inside RSVP block templates', 'gatherpress-alpha' ); ?></li>
+	</ul>
+	<p><em><?php esc_html_e( 'Until GatherPress 0.39.0 the old block name and its CSS class names keep working, so templates and theme CSS outside the database have time to be updated to gatherpress/map and the gatherpress-map class names. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+</details>
+
+<details class="gatherpress-alpha-version">
 	<summary><?php esc_html_e( 'Version 0.36.1 Fixes', 'gatherpress-alpha' ); ?><?php $gatherpress_alpha_badge( $gatherpress_alpha_is_pending( '0.36.1' ) ); ?></summary>
 
 	<p><strong><?php esc_html_e( 'Password-Protected Venues:', 'gatherpress-alpha' ); ?></strong></p>
