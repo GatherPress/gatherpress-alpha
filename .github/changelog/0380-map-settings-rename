@@ -1,0 +1,4 @@
+Significance: minor
+Type: added
+
+Add to the 0.38.0 migration the rename of the Map block default settings from `venue_map_*` to `map_*`, including the network's copies and its list of inherited settings on multisite.

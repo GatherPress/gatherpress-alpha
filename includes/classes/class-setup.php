@@ -60,11 +60,11 @@ class Setup {
 	);
 
 	/**
-	 * Whether the network-level settings pass has already run this request.
+	 * The fix versions whose network-level settings pass has already run this request.
 	 *
-	 * @var bool
+	 * @var array<string, bool>
 	 */
-	private bool $migrated_network_settings = false;
+	private array $migrated_network_settings = array();
 
 	/**
 	 * Whether the network-level RSVP settings values pass has already run this request.
@@ -545,7 +545,7 @@ class Setup {
 			return;
 		}
 
-		$renamed = $this->get_renamed_settings();
+		$renamed = $this->get_renamed_settings( '0.36.0' );
 		$changed = false;
 
 		foreach ( $this->get_rsvp_setting_value_maps() as $key => $map ) {
@@ -570,6 +570,8 @@ class Setup {
 	private function fix__0_38_0(): void {
 		$this->rename_venue_map_blocks();
 		$this->rename_venue_map_blocks_in_widgets();
+		$this->migrate_renamed_settings( '0.38.0' );
+		$this->migrate_renamed_network_settings( '0.38.0' );
 	}
 
 	/**
@@ -899,18 +901,34 @@ class Setup {
 	 * @return void
 	 */
 	private function fix__0_36_0(): void {
-		$this->migrate_renamed_settings();
+		$this->migrate_renamed_settings( '0.36.0' );
 		$this->migrate_renamed_post_meta();
-		$this->migrate_renamed_network_settings();
+		$this->migrate_renamed_network_settings( '0.36.0' );
 		$this->migrate_event_date_separator();
 	}
 
 	/**
-	 * Settings renamed in 0.36.0, mapped former name to current name.
+	 * Settings renamed in a version, mapped former name to current name.
+	 *
+	 * 0.38.0 moved the map settings to their own Maps tab and dropped "venue"
+	 * from the block default names.
+	 *
+	 * @param string $version The fix version, "0.36.0" or "0.38.0".
 	 *
 	 * @return array<string, string> Former name => current name.
 	 */
-	private function get_renamed_settings(): array {
+	private function get_renamed_settings( string $version ): array {
+		if ( '0.38.0' === $version ) {
+			return array(
+				'venue_map_type'         => 'map_type',
+				'venue_map_render_mode'  => 'map_render_mode',
+				'venue_map_zoom'         => 'map_zoom',
+				'venue_map_height'       => 'map_height',
+				'venue_map_aspect_ratio' => 'map_aspect_ratio',
+				'venue_map_scale'        => 'map_scale',
+			);
+		}
+
 		return array(
 			'max_attendance_limit'           => 'capacity',
 			'max_guest_limit'                => 'guest_limit',
@@ -929,15 +947,17 @@ class Setup {
 	}
 
 	/**
-	 * Renames the settings that changed name in 0.36.0.
+	 * Renames the settings that changed name in a version.
 	 *
-	 * Core reads the former name as a fallback, so this is what lets that
-	 * fallback be removed in 0.37.0. A key already carrying its current name
-	 * is left alone, which keeps the pass idempotent.
+	 * Core reads the former name as a fallback for one release, so this is
+	 * what lets that fallback be removed. A key already carrying its current
+	 * name is left alone, which keeps the pass idempotent.
+	 *
+	 * @param string $version The fix version, "0.36.0" or "0.38.0".
 	 *
 	 * @return void
 	 */
-	private function migrate_renamed_settings(): void {
+	private function migrate_renamed_settings( string $version ): void {
 		$settings = get_option( Settings::OPTION_NAME, array() );
 
 		if ( ! is_array( $settings ) ) {
@@ -946,7 +966,7 @@ class Setup {
 
 		$changed = false;
 
-		foreach ( $this->get_renamed_settings() as $former => $current ) {
+		foreach ( $this->get_renamed_settings( $version ) as $former => $current ) {
 			if ( ! array_key_exists( $former, $settings ) ) {
 				continue;
 			}
@@ -1008,7 +1028,7 @@ class Setup {
 	}
 
 	/**
-	 * Renames the network-level copies of the settings that changed in 0.36.0.
+	 * Renames the network-level copies of the settings that changed in a version.
 	 *
 	 * Two things live in site meta rather than in a site's own options, so
 	 * `switch_to_blog()` does not reach them and the per-site loop in `fix()`
@@ -1016,19 +1036,21 @@ class Setup {
 	 * which options subsites inherit. A stale entry in that list means a
 	 * renamed option quietly stops being inherited network-wide.
 	 *
-	 * Runs once per request rather than once per site, and is idempotent
-	 * either way.
+	 * Runs once per request for each version rather than once per site, and
+	 * is idempotent either way.
+	 *
+	 * @param string $version The fix version, "0.36.0" or "0.38.0".
 	 *
 	 * @return void
 	 */
-	private function migrate_renamed_network_settings(): void {
-		if ( ! is_multisite() || $this->migrated_network_settings ) {
+	private function migrate_renamed_network_settings( string $version ): void {
+		if ( ! is_multisite() || ! empty( $this->migrated_network_settings[ $version ] ) ) {
 			return;
 		}
 
-		$this->migrated_network_settings = true;
+		$this->migrated_network_settings[ $version ] = true;
 
-		$renamed = $this->get_renamed_settings();
+		$renamed = $this->get_renamed_settings( $version );
 		$values  = get_site_option( Settings::OPTION_NAME, array() );
 
 		if ( is_array( $values ) ) {

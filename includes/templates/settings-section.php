@@ -103,6 +103,14 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 		<li><?php esc_html_e( 'Rename saved Venue Map blocks to the Map block in posts, events, venues, templates, template parts, patterns, and block widgets, including those inside RSVP block templates', 'gatherpress-alpha' ); ?></li>
 	</ul>
 	<p><em><?php esc_html_e( 'Until GatherPress 0.39.0 the old block name and its CSS class names keep working, so templates and theme CSS outside the database have time to be updated to gatherpress/map and the gatherpress-map class names. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+
+	<p><strong><?php esc_html_e( 'Map Settings Renamed:', 'gatherpress-alpha' ); ?></strong></p>
+	<p><?php esc_html_e( 'GatherPress 0.38.0 moved the map settings from the Venues tab to their own Maps tab, and dropped "venue" from the names of the Map block defaults. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<ul>
+		<li><?php esc_html_e( 'Rename the saved Map block defaults (render mode, zoom, height, aspect ratio, scale, and map type) from venue_map_* to map_*, keeping a value already saved under the new name', 'gatherpress-alpha' ); ?></li>
+		<li><?php esc_html_e( 'On multisite, rename the network\'s copies of these settings, and the network\'s list of settings its sites inherit', 'gatherpress-alpha' ); ?></li>
+	</ul>
+	<p><em><?php esc_html_e( 'Until GatherPress 0.39.0 the old names are still read, so saved values keep working until this runs. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 </details>
 
 <details class="gatherpress-alpha-version">
