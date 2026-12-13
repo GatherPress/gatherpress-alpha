@@ -1,0 +1,4 @@
+Significance: minor
+Type: added
+
+Add the 0.38.0 migration that renames saved Venue Map blocks (`gatherpress/venue-map`) to the Map block (`gatherpress/map`) in posts, templates, template parts, patterns, block widgets, and RSVP block templates.

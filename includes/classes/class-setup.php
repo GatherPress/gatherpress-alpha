@@ -56,6 +56,7 @@ class Setup {
 		'0.35.0',
 		'0.36.0',
 		'0.36.1',
+		'0.38.0',
 	);
 
 	/**
@@ -559,6 +560,149 @@ class Setup {
 		if ( $changed ) {
 			update_site_option( Settings::OPTION_NAME, $values );
 		}
+	}
+
+	/**
+	 * Fixes specific data issues that changed in 0.38.0 of the plugin.
+	 *
+	 * @return void
+	 */
+	private function fix__0_38_0(): void {
+		$this->rename_venue_map_blocks();
+		$this->rename_venue_map_blocks_in_widgets();
+	}
+
+	/**
+	 * Renames saved Venue Map blocks to the Map block.
+	 *
+	 * GatherPress 0.38.0 renamed `gatherpress/venue-map` to `gatherpress/map`,
+	 * which is the Venue Map inside a Venue block and the Event Map directly in
+	 * a Query Loop. The attributes are unchanged. Runs across all of wp_posts
+	 * with no post type restriction: maps live in venue and event posts,
+	 * templates, template parts, patterns, and reusable blocks. Inside an RSVP
+	 * block's serializedInnerBlocks attribute the block name is stored escaped,
+	 * so any post carrying serializedInnerBlocks is also a candidate.
+	 *
+	 * @return void
+	 */
+	private function rename_venue_map_blocks(): void {
+		global $wpdb;
+
+		$posts = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ID, post_content FROM {$wpdb->posts}
+				WHERE post_content LIKE %s
+				OR ( post_content LIKE %s AND post_content LIKE %s )",
+				'%' . $wpdb->esc_like( 'gatherpress/venue-map' ) . '%',
+				'%serializedInnerBlocks%',
+				'%gatherpress%'
+			)
+		);
+
+		foreach ( $posts as $post ) {
+			$updated        = false;
+			$blocks         = parse_blocks( $post->post_content );
+			$updated_blocks = $this->rename_venue_map_blocks_recursive( $blocks, $updated );
+
+			if ( $updated ) {
+				$wpdb->update(
+					$wpdb->posts,
+					array( 'post_content' => serialize_blocks( $updated_blocks ) ),
+					array( 'ID' => $post->ID ),
+					array( '%s' ),
+					array( '%d' )
+				);
+			}
+		}
+	}
+
+	/**
+	 * Renames Venue Map blocks in block widgets to the Map block.
+	 *
+	 * Block widgets are stored in the `widget_block` option rather than
+	 * wp_posts, so they need their own pass.
+	 *
+	 * @return void
+	 */
+	private function rename_venue_map_blocks_in_widgets(): void {
+		$widget_blocks = get_option( 'widget_block', array() );
+
+		if ( ! is_array( $widget_blocks ) ) {
+			return;
+		}
+
+		$option_updated = false;
+
+		foreach ( $widget_blocks as $key => $widget ) {
+			if (
+				! is_array( $widget )
+				|| empty( $widget['content'] )
+				|| false === strpos( (string) $widget['content'], 'gatherpress' )
+			) {
+				continue;
+			}
+
+			$updated        = false;
+			$blocks         = parse_blocks( $widget['content'] );
+			$updated_blocks = $this->rename_venue_map_blocks_recursive( $blocks, $updated );
+
+			if ( $updated ) {
+				$widget_blocks[ $key ]['content'] = serialize_blocks( $updated_blocks );
+				$option_updated                   = true;
+			}
+		}
+
+		if ( $option_updated ) {
+			update_option( 'widget_block', $widget_blocks );
+		}
+	}
+
+	/**
+	 * Recursively renames Venue Map blocks in a parsed block tree, including
+	 * inside RSVP blocks' serializedInnerBlocks attribute.
+	 *
+	 * @param array $blocks  Array of block data.
+	 * @param bool  $updated Reference to track if any updates were made.
+	 * @return array Updated blocks array.
+	 */
+	private function rename_venue_map_blocks_recursive( array $blocks, bool &$updated ): array {
+		foreach ( $blocks as &$block ) {
+			if ( 'gatherpress/venue-map' === $block['blockName'] ) {
+				$block['blockName'] = 'gatherpress/map';
+				$updated            = true;
+			}
+
+			// RSVP blocks store per-status inner block templates as a JSON map
+			// of status => serialized block markup.
+			if ( 'gatherpress/rsvp' === $block['blockName'] && ! empty( $block['attrs']['serializedInnerBlocks'] ) ) {
+				$inner_blocks_data = json_decode( $block['attrs']['serializedInnerBlocks'], true );
+
+				if ( is_array( $inner_blocks_data ) ) {
+					$data_updated = false;
+
+					foreach ( $inner_blocks_data as $status => $serialized_blocks ) {
+						$status_updated = false;
+						$status_blocks  = $this->rename_venue_map_blocks_recursive( parse_blocks( $serialized_blocks ), $status_updated );
+
+						if ( $status_updated ) {
+							$inner_blocks_data[ $status ] = serialize_blocks( $status_blocks );
+							$data_updated                 = true;
+						}
+					}
+
+					if ( $data_updated ) {
+						$block['attrs']['serializedInnerBlocks'] = wp_json_encode( $inner_blocks_data );
+						$updated                                 = true;
+					}
+				}
+			}
+
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$block['innerBlocks'] = $this->rename_venue_map_blocks_recursive( $block['innerBlocks'], $updated );
+			}
+		}
+
+		return $blocks;
 	}
 
 	/**
