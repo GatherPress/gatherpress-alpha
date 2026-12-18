@@ -56,6 +56,7 @@ class Setup {
 		'0.35.0',
 		'0.36.0',
 		'0.36.1',
+		'0.37.3',
 		'0.38.0',
 	);
 
@@ -705,6 +706,57 @@ class Setup {
 		}
 
 		return $blocks;
+	}
+
+	/**
+	 * Fixes specific data issues that changed in 0.37.3 of the plugin.
+	 *
+	 * @return void
+	 */
+	private function fix__0_37_3(): void {
+		$this->remove_duplicate_rsvp_meta();
+	}
+
+	/**
+	 * Keeps one `gatherpress_enable_rsvp` row per post, the last one added.
+	 *
+	 * Before 0.37.3, GatherPress added this row while a post was being inserted.
+	 * A tool that duplicates or imports a post copies its meta afterwards with
+	 * `add_post_meta()`, which added a second row, and the block editor then
+	 * failed to save the post. The last row holds the copied value.
+	 *
+	 * @return void
+	 */
+	private function remove_duplicate_rsvp_meta(): void {
+		global $wpdb;
+
+		$post_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT post_id FROM %i WHERE meta_key = %s GROUP BY post_id HAVING COUNT(*) > 1',
+				$wpdb->postmeta,
+				'gatherpress_enable_rsvp'
+			)
+		);
+
+		if ( empty( $post_ids ) ) {
+			return;
+		}
+
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE earlier FROM {$wpdb->postmeta} AS earlier
+				INNER JOIN {$wpdb->postmeta} AS later
+					ON later.post_id = earlier.post_id
+					AND later.meta_key = earlier.meta_key
+					AND later.meta_id > earlier.meta_id
+				WHERE earlier.meta_key = %s",
+				'gatherpress_enable_rsvp'
+			)
+		);
+
+		foreach ( $post_ids as $post_id ) {
+			wp_cache_delete( (int) $post_id, 'post_meta' );
+		}
 	}
 
 	/**
