@@ -1,0 +1,4 @@
+Significance: patch
+Type: fixed
+
+Add the 0.37.3 migration that keeps one `gatherpress_enable_rsvp` row for each post, the last one added, so events copied by a duplicate or import tool can be saved in the block editor again.
