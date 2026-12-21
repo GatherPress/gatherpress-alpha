@@ -95,6 +95,17 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 </p>
 
 <details class="gatherpress-alpha-version" open>
+	<summary><?php esc_html_e( 'Version 0.37.3 Fixes', 'gatherpress-alpha' ); ?><?php $gatherpress_alpha_badge( $gatherpress_alpha_is_pending( '0.37.3' ) ); ?></summary>
+
+	<p><strong><?php esc_html_e( 'Duplicated Events Can Be Saved Again:', 'gatherpress-alpha' ); ?></strong></p>
+	<p><?php esc_html_e( 'Before GatherPress 0.37.3, an event copied by a duplicate or import tool could get its RSVP setting stored twice, and the block editor then failed to save it with a database error. GatherPress 0.37.3 stores it once. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<ul>
+		<li><?php esc_html_e( 'Keep one RSVP setting for each event that has two or more: the last one stored, which is the setting copied from the original event', 'gatherpress-alpha' ); ?></li>
+	</ul>
+	<p><em><?php esc_html_e( 'An event whose original had RSVP turned off will show RSVP turned off after this runs. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+</details>
+
+<details class="gatherpress-alpha-version">
 	<summary><?php esc_html_e( 'Version 0.36.1 Fixes', 'gatherpress-alpha' ); ?><?php $gatherpress_alpha_badge( $gatherpress_alpha_is_pending( '0.36.1' ) ); ?></summary>
 
 	<p><strong><?php esc_html_e( 'Password-Protected Venues:', 'gatherpress-alpha' ); ?></strong></p>
