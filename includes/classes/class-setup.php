@@ -795,10 +795,11 @@ class Setup {
 			return;
 		}
 
+		// No AS before the aliases: SQLite sites can't run the DELETE with it.
 		$wpdb->query(
 			$wpdb->prepare(
-				"DELETE earlier FROM {$wpdb->postmeta} AS earlier
-				INNER JOIN {$wpdb->postmeta} AS later
+				"DELETE earlier FROM {$wpdb->postmeta} earlier
+				INNER JOIN {$wpdb->postmeta} later
 					ON later.post_id = earlier.post_id
 					AND later.meta_key = earlier.meta_key
 					AND later.meta_id > earlier.meta_id
@@ -1110,10 +1111,11 @@ class Setup {
 		foreach ( $meta_keys as $former => $current ) {
 			// Drop a former row wherever the current name already answers, so
 			// the rename below cannot produce two rows for one post.
+			// No AS before the aliases: SQLite sites can't run the DELETE with it.
 			$wpdb->query(
 				$wpdb->prepare(
-					"DELETE former FROM {$wpdb->postmeta} AS former
-					INNER JOIN {$wpdb->postmeta} AS active
+					"DELETE former FROM {$wpdb->postmeta} former
+					INNER JOIN {$wpdb->postmeta} active
 						ON active.post_id = former.post_id AND active.meta_key = %s
 					WHERE former.meta_key = %s",
 					$current,

@@ -1,0 +1,4 @@
+Significance: patch
+Type: fixed
+
+The 0.36.0 and 0.37.3 migrations now remove leftover duplicate event settings on sites that use SQLite, such as WordPress Playground. Before, those deletes failed there without a message.
