@@ -76,6 +76,13 @@ class Setup {
 	private bool $migrated_network_rsvp_setting_values = false;
 
 	/**
+	 * The names GatherPress shows in place of an attendee's own, once they are looked up.
+	 *
+	 * @var string[]
+	 */
+	private array $rsvp_placeholder_names = array();
+
+	/**
 	 * Constructor for the Setup class.
 	 *
 	 * Initializes and sets up various components of the plugin.
@@ -575,31 +582,33 @@ class Setup {
 		$this->migrate_renamed_settings( '0.38.0' );
 		$this->migrate_renamed_network_settings( '0.38.0' );
 		$this->remove_deleted_rsvp_terms();
-		$this->restore_anonymous_rsvp_names();
+		$this->restore_member_rsvp_names();
 	}
 
 	/**
-	 * Gives members' RSVPs stored as "Anonymous" the name of their account again.
+	 * Gives members' RSVPs stored under a placeholder the name of their account again.
 	 *
-	 * From 0.36.0 to 0.37.3, a member who changed an anonymous RSVP saved the
-	 * name it is hidden behind over their own. A member's RSVP takes its name
-	 * from the account, so nobody typed that value in. The RSVP's anonymous
-	 * setting is not touched, so GatherPress goes on hiding the name of one
-	 * that is still anonymous.
+	 * From 0.35.1 to 0.37.3, changing an anonymous RSVP saved "Anonymous", the
+	 * name it is hidden behind, over the member's own. From 0.35.2, a name that
+	 * was the member's email address was replaced with "Attendee" the same way.
+	 * A member's RSVP takes its name from the account, so nobody typed those
+	 * values in. The RSVP's anonymous setting is not touched, so GatherPress
+	 * goes on hiding the name of one that is still anonymous.
 	 *
-	 * An RSVP whose account was deleted keeps the name it has, and one made by
-	 * email, without an account, never had its name overwritten.
+	 * An RSVP whose account was deleted keeps the name it has. So does one made
+	 * by email, without an account, which the query leaves out.
 	 *
 	 * @return void
 	 */
-	private function restore_anonymous_rsvp_names(): void {
+	private function restore_member_rsvp_names(): void {
 		global $wpdb;
 
-		$names = $this->get_anonymous_names();
+		$names = $this->get_rsvp_placeholder_names();
 		$rsvps = $wpdb->get_results(
 			$wpdb->prepare(
 				sprintf(
-					"SELECT comments.comment_ID, comments.comment_post_ID, comments.comment_author, users.display_name
+					"SELECT comments.comment_ID, comments.comment_post_ID, comments.comment_author,
+						users.display_name, users.user_email
 					FROM {$wpdb->comments} comments
 					INNER JOIN {$wpdb->users} users
 						ON users.ID = comments.user_id
@@ -616,14 +625,16 @@ class Setup {
 				continue;
 			}
 
+			$data = array( 'comment_author' => $rsvp->display_name );
+
+			// GatherPress hides a name that is the RSVP's own address from visitors, and the overwrite
+			// removed the address it compares with. Without it, the name would show the address.
+			if ( $rsvp->display_name === $rsvp->user_email ) {
+				$data['comment_author_email'] = $rsvp->user_email;
+			}
+
 			// Not wp_update_comment(), which would run the hooks for an edited comment.
-			$wpdb->update(
-				$wpdb->comments,
-				array( 'comment_author' => $rsvp->display_name ),
-				array( 'comment_ID' => $rsvp->comment_ID ),
-				array( '%s' ),
-				array( '%d' )
-			);
+			$wpdb->update( $wpdb->comments, $data, array( 'comment_ID' => $rsvp->comment_ID ), '%s', '%d' );
 
 			clean_comment_cache( (int) $rsvp->comment_ID );
 			Rsvp_Cache::delete( (int) $rsvp->comment_post_ID );
@@ -631,28 +642,38 @@ class Setup {
 	}
 
 	/**
-	 * Gets the name an anonymous RSVP is shown under, in every installed language.
+	 * Gets the names GatherPress shows in place of an attendee's own, in every installed language.
 	 *
 	 * The name was saved in the language of the request that saved it, which
-	 * can be the site's, the member's, or one the site used before.
+	 * can be the site's, the member's, or one the site used before. Built once
+	 * per request, since it is the same for every site of a network.
 	 *
 	 * @return string[] The names, without duplicates.
 	 */
-	private function get_anonymous_names(): array {
-		$names = array( 'Anonymous' );
+	private function get_rsvp_placeholder_names(): array {
+		if ( ! empty( $this->rsvp_placeholder_names ) ) {
+			return $this->rsvp_placeholder_names;
+		}
 
-		foreach ( array_merge( array( get_locale() ), get_available_languages() ) as $locale ) {
+		$names = array( 'Anonymous', 'Attendee' );
+
+		// The current language too, which can be in use without being installed.
+		foreach ( array_merge( array( determine_locale() ), get_available_languages() ) as $locale ) {
 			$switched = switch_to_locale( $locale );
 
-			// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- GatherPress's own string, as it saved it.
+			// phpcs:disable WordPress.WP.I18n.TextDomainMismatch -- GatherPress's own strings, as it saved them.
 			$names[] = __( 'Anonymous', 'gatherpress' );
+			$names[] = __( 'Attendee', 'gatherpress' );
+			// phpcs:enable WordPress.WP.I18n.TextDomainMismatch
 
 			if ( $switched ) {
 				restore_previous_locale();
 			}
 		}
 
-		return array_values( array_unique( $names ) );
+		$this->rsvp_placeholder_names = array_values( array_unique( $names ) );
+
+		return $this->rsvp_placeholder_names;
 	}
 
 	/**

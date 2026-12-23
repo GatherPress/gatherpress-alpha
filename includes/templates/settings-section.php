@@ -120,11 +120,11 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 	<p><em><?php esc_html_e( 'Existing RSVPs do not change, including those in the trash. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 
 	<p><strong><?php esc_html_e( 'Names Restored on Members\' RSVPs:', 'gatherpress-alpha' ); ?></strong></p>
-	<p><?php esc_html_e( 'From GatherPress 0.36.0 to 0.37.3, a member who changed an anonymous RSVP had their name on it replaced with "Anonymous", which administrators then saw too. GatherPress 0.38.0 keeps the name. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<p><?php esc_html_e( 'From GatherPress 0.35.1 to 0.37.3, changing an anonymous RSVP could replace the member\'s name on it with "Anonymous", which administrators then saw too. A name that was the member\'s email address could be replaced with "Attendee". GatherPress 0.38.0 keeps the name. This migration will:', 'gatherpress-alpha' ); ?></p>
 	<ul>
-		<li><?php esc_html_e( 'Give each RSVP stored as "Anonymous" the current display name of the account it belongs to', 'gatherpress-alpha' ); ?></li>
+		<li><?php esc_html_e( 'Give each member\'s RSVP stored as "Anonymous" or "Attendee" the current display name of their account', 'gatherpress-alpha' ); ?></li>
 	</ul>
-	<p><em><?php esc_html_e( 'An RSVP that is still anonymous stays hidden from everyone who cannot moderate comments. An RSVP whose account was deleted cannot get its name back. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+	<p><em><?php esc_html_e( 'An RSVP that is still anonymous stays hidden from everyone who cannot moderate comments, and so does a name that is the member\'s email address. An RSVP whose account was deleted cannot get its name back. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 </details>
 
 <details class="gatherpress-alpha-version">
