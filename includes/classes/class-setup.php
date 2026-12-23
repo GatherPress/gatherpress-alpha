@@ -583,6 +583,60 @@ class Setup {
 		$this->migrate_renamed_network_settings( '0.38.0' );
 		$this->remove_deleted_rsvp_terms();
 		$this->restore_member_rsvp_names();
+		$this->add_external_rsvp_keys();
+	}
+
+	/**
+	 * Gives RSVPs with an external ID what GatherPress 0.38.0 looks them up by.
+	 *
+	 * That is the provider's slug and the ID, as in `my-tickets/42`, in the
+	 * `comment_agent` column. Before 0.38.0 the ID was saved in comment meta
+	 * only. Without the key, the same person's next RSVP would be added beside
+	 * the first instead of changing it.
+	 *
+	 * Only RSVPs with an empty column are changed, so running this again
+	 * changes nothing. One without a provider can't have a key.
+	 *
+	 * @return void
+	 */
+	private function add_external_rsvp_keys(): void {
+		global $wpdb;
+
+		$rsvps = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT comments.comment_ID, terms.slug, meta.meta_value
+				FROM {$wpdb->commentmeta} meta
+				INNER JOIN {$wpdb->comments} comments
+					ON comments.comment_ID = meta.comment_id
+				INNER JOIN {$wpdb->term_relationships} relationships
+					ON relationships.object_id = comments.comment_ID
+				INNER JOIN {$wpdb->term_taxonomy} taxonomies
+					ON taxonomies.term_taxonomy_id = relationships.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} terms
+					ON terms.term_id = taxonomies.term_id
+				WHERE meta.meta_key = %s
+				AND meta.meta_value <> ''
+				AND comments.comment_type = %s
+				AND comments.comment_agent = ''
+				AND taxonomies.taxonomy = %s",
+				'gatherpress_rsvp_external_id',
+				Rsvp::COMMENT_TYPE,
+				'_gatherpress_rsvp_provider'
+			)
+		);
+
+		foreach ( $rsvps as $rsvp ) {
+			// Not wp_update_comment(), which would run the hooks for an edited comment.
+			$wpdb->update(
+				$wpdb->comments,
+				array( 'comment_agent' => $rsvp->slug . '/' . $rsvp->meta_value ),
+				array( 'comment_ID' => $rsvp->comment_ID ),
+				'%s',
+				'%d'
+			);
+
+			clean_comment_cache( (int) $rsvp->comment_ID );
+		}
 	}
 
 	/**

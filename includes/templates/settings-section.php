@@ -125,6 +125,13 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 		<li><?php esc_html_e( 'Give each member\'s RSVP stored as "Anonymous" or "Attendee" the current display name of their account', 'gatherpress-alpha' ); ?></li>
 	</ul>
 	<p><em><?php esc_html_e( 'An RSVP that is still anonymous stays hidden from everyone who cannot moderate comments, and visitors see "Attendee" for a name that is an email address. An RSVP whose account was deleted cannot get its name back. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+
+	<p><strong><?php esc_html_e( 'RSVPs From Other Systems Matched to the Right Person:', 'gatherpress-alpha' ); ?></strong></p>
+	<p><?php esc_html_e( 'This only affects sites with a plugin that adds RSVPs from another system, such as ticketing, using that system\'s IDs. GatherPress 0.38.0 finds such an RSVP by the system and the ID together. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<ul>
+		<li><?php esc_html_e( 'Store the system and the ID together on RSVPs saved before 0.38.0, so a person who changes their RSVP does not get a second one', 'gatherpress-alpha' ); ?></li>
+	</ul>
+	<p><em><?php esc_html_e( 'It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 </details>
 
 <details class="gatherpress-alpha-version">

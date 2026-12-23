@@ -1,0 +1,4 @@
+Significance: minor
+Type: added
+
+Add to the 0.38.0 migration the key GatherPress 0.38.0 uses to find RSVPs from providers with external IDs.
