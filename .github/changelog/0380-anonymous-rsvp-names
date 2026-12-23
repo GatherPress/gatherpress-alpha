@@ -1,0 +1,4 @@
+Significance: minor
+Type: added
+
+Add to the 0.38.0 migration the restoring of members' names on RSVPs that GatherPress 0.35.1 to 0.37.3 stored as "Anonymous" or "Attendee".
