@@ -600,12 +600,14 @@ class Setup {
 		);
 
 		foreach ( $taxonomies as $taxonomy ) {
+			// No AS before the aliases: with it, the SQLite integration that
+			// WordPress Playground uses fails to run a multi-table DELETE.
 			$wpdb->query(
 				$wpdb->prepare(
-					"DELETE relationships FROM {$wpdb->term_relationships} AS relationships
-					INNER JOIN {$wpdb->term_taxonomy} AS taxonomies
+					"DELETE relationships FROM {$wpdb->term_relationships} relationships
+					INNER JOIN {$wpdb->term_taxonomy} taxonomies
 						ON taxonomies.term_taxonomy_id = relationships.term_taxonomy_id
-					LEFT JOIN {$wpdb->comments} AS comments
+					LEFT JOIN {$wpdb->comments} comments
 						ON comments.comment_ID = relationships.object_id
 					WHERE taxonomies.taxonomy = %s
 					AND comments.comment_ID IS NULL",
