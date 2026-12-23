@@ -599,6 +599,10 @@ class Setup {
 	 * Only RSVPs without a row get one, so running this again changes nothing.
 	 * One without a provider can't have a row.
 	 *
+	 * An RSVP that also has an account or an email address is left out. Saving
+	 * an RSVP with an external ID could overwrite someone else's before 0.38.0,
+	 * and those show that it did. It stays theirs.
+	 *
 	 * @return void
 	 */
 	private function link_external_rsvps(): void {
@@ -627,6 +631,8 @@ class Setup {
 					ON links.comment_id = comments.comment_ID
 				WHERE meta.meta_key = %s
 				AND comments.comment_type = %s
+				AND comments.user_id = 0
+				AND comments.comment_author_email = ''
 				AND taxonomies.taxonomy = %s
 				AND links.comment_id IS NULL",
 				External_Id::table(),
@@ -664,17 +670,39 @@ class Setup {
 	private function remove_duplicate_external_rsvps(): void {
 		global $wpdb;
 
-		// Newest first, in the order GatherPress looks them up.
+		$occurrences = Occurrence_Link::get_instance();
+
+		// Without this table, RSVPs to different occurrences would look like duplicates.
+		if ( ! $occurrences->is_ready() ) {
+			return;
+		}
+
+		// Newest first, and only people with more than one RSVP to an event.
 		$rsvps = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT comments.comment_ID, comments.comment_post_ID, links.provider, links.external_id
 				FROM %i links
 				INNER JOIN {$wpdb->comments} comments
 					ON comments.comment_ID = links.comment_id
+				INNER JOIN (
+					SELECT rsvps.comment_post_ID, people.provider, people.external_id
+					FROM %i people
+					INNER JOIN {$wpdb->comments} rsvps
+						ON rsvps.comment_ID = people.comment_id
+					WHERE rsvps.comment_type = %s
+					AND rsvps.comment_approved = '1'
+					GROUP BY rsvps.comment_post_ID, people.provider, people.external_id
+					HAVING COUNT(*) > 1
+				) repeated
+					ON repeated.comment_post_ID = comments.comment_post_ID
+					AND repeated.provider = links.provider
+					AND repeated.external_id = links.external_id
 				WHERE comments.comment_type = %s
 				AND comments.comment_approved = '1'
 				ORDER BY comments.comment_date_gmt DESC, comments.comment_ID DESC",
 				External_Id::table(),
+				External_Id::table(),
+				Rsvp::COMMENT_TYPE,
 				Rsvp::COMMENT_TYPE
 			)
 		);
@@ -686,15 +714,13 @@ class Setup {
 		}
 
 		foreach ( $people as $person ) {
-			if ( count( $person ) < 2 ) {
-				continue;
-			}
-
-			$kept = array();
+			$post_id = (int) $person[0]->comment_post_ID;
+			$kept    = array();
 
 			foreach ( $person as $rsvp ) {
-				// A person can have an RSVP for each occurrence of a repeating event.
-				$occurrence = (string) Occurrence_Link::get_instance()->occurrence_of( (int) $rsvp->comment_ID );
+				// A person can have an RSVP for each occurrence of a repeating event. Not occurrence_of(),
+				// which knows of no occurrences while the site has RSVPs turned off.
+				$occurrence = $occurrences->linked_occurrence( (int) $rsvp->comment_ID, $post_id );
 
 				if ( isset( $kept[ $occurrence ] ) ) {
 					wp_delete_comment( (int) $rsvp->comment_ID );
@@ -703,11 +729,9 @@ class Setup {
 				$kept[ $occurrence ] = true;
 			}
 
-			Rsvp_Cache::delete( (int) $person[0]->comment_post_ID );
+			Rsvp_Cache::delete( $post_id );
 		}
 	}
-
-
 
 	/**
 	 * Gives members' RSVPs stored under a placeholder the name of their account again.
