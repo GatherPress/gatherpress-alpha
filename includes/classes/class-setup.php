@@ -607,8 +607,7 @@ class Setup {
 		$rsvps = $wpdb->get_results(
 			$wpdb->prepare(
 				sprintf(
-					"SELECT comments.comment_ID, comments.comment_post_ID, comments.comment_author,
-						users.display_name, users.user_email
+					"SELECT comments.comment_ID, comments.comment_post_ID, comments.comment_author, users.display_name
 					FROM {$wpdb->comments} comments
 					INNER JOIN {$wpdb->users} users
 						ON users.ID = comments.user_id
@@ -627,10 +626,10 @@ class Setup {
 
 			$data = array( 'comment_author' => $rsvp->display_name );
 
-			// GatherPress hides a name that is the RSVP's own address from visitors, and the overwrite
-			// removed the address it compares with. Without it, the name would show the address.
-			if ( $rsvp->display_name === $rsvp->user_email ) {
-				$data['comment_author_email'] = $rsvp->user_email;
+			// GatherPress hides a name from visitors when it is also the RSVP's address, which "Anonymous"
+			// was saved without. The name can be an address the account no longer has, so any address counts.
+			if ( is_email( $rsvp->display_name ) ) {
+				$data['comment_author_email'] = $rsvp->display_name;
 			}
 
 			// Not wp_update_comment(), which would run the hooks for an edited comment.

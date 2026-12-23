@@ -124,7 +124,7 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 	<ul>
 		<li><?php esc_html_e( 'Give each member\'s RSVP stored as "Anonymous" or "Attendee" the current display name of their account', 'gatherpress-alpha' ); ?></li>
 	</ul>
-	<p><em><?php esc_html_e( 'An RSVP that is still anonymous stays hidden from everyone who cannot moderate comments, and so does a name that is the member\'s email address. An RSVP whose account was deleted cannot get its name back. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+	<p><em><?php esc_html_e( 'An RSVP that is still anonymous stays hidden from everyone who cannot moderate comments, and visitors see "Attendee" for a name that is an email address. An RSVP whose account was deleted cannot get its name back. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 </details>
 
 <details class="gatherpress-alpha-version">
