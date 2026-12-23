@@ -1,4 +1,4 @@
 Significance: minor
 Type: added
 
-Add to the 0.38.0 migration the key GatherPress 0.38.0 uses to find RSVPs from providers with external IDs, and remove the older of two such RSVPs from one person for the same event.
+Add to the 0.38.0 migration a step that fills the table GatherPress 0.38.0 uses to find RSVPs from providers with external IDs, and remove the older of two such RSVPs from one person for the same event.
