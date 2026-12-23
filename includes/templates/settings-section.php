@@ -118,6 +118,13 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 		<li><?php esc_html_e( 'Remove what RSVPs deleted in the past left behind, and correct the counts that still included them', 'gatherpress-alpha' ); ?></li>
 	</ul>
 	<p><em><?php esc_html_e( 'Existing RSVPs do not change, including those in the trash. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+
+	<p><strong><?php esc_html_e( 'Names Restored on Members\' RSVPs:', 'gatherpress-alpha' ); ?></strong></p>
+	<p><?php esc_html_e( 'From GatherPress 0.36.0 to 0.37.3, a member who changed an anonymous RSVP had their name on it replaced with "Anonymous", which administrators then saw too. GatherPress 0.38.0 keeps the name. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<ul>
+		<li><?php esc_html_e( 'Give each RSVP stored as "Anonymous" the current display name of the account it belongs to', 'gatherpress-alpha' ); ?></li>
+	</ul>
+	<p><em><?php esc_html_e( 'An RSVP that is still anonymous stays hidden from everyone who cannot moderate comments. An RSVP whose account was deleted cannot get its name back. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 </details>
 
 <details class="gatherpress-alpha-version">

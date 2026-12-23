@@ -13,6 +13,7 @@ defined( 'ABSPATH' ) || exit; // @codeCoverageIgnore
 use GatherPress\Core\Event;
 use GatherPress\Core\Geo_Sync;
 use GatherPress\Core\Rsvp;
+use GatherPress\Core\Rsvp\Cache as Rsvp_Cache;
 use GatherPress\Core\Rsvp_Query;
 use GatherPress\Core\Traits\Singleton;
 use GatherPress\Core\Settings;
@@ -574,6 +575,84 @@ class Setup {
 		$this->migrate_renamed_settings( '0.38.0' );
 		$this->migrate_renamed_network_settings( '0.38.0' );
 		$this->remove_deleted_rsvp_terms();
+		$this->restore_anonymous_rsvp_names();
+	}
+
+	/**
+	 * Gives members' RSVPs stored as "Anonymous" the name of their account again.
+	 *
+	 * From 0.36.0 to 0.37.3, a member who changed an anonymous RSVP saved the
+	 * name it is hidden behind over their own. A member's RSVP takes its name
+	 * from the account, so nobody typed that value in. The RSVP's anonymous
+	 * setting is not touched, so GatherPress goes on hiding the name of one
+	 * that is still anonymous.
+	 *
+	 * An RSVP whose account was deleted keeps the name it has, and one made by
+	 * email, without an account, never had its name overwritten.
+	 *
+	 * @return void
+	 */
+	private function restore_anonymous_rsvp_names(): void {
+		global $wpdb;
+
+		$names = $this->get_anonymous_names();
+		$rsvps = $wpdb->get_results(
+			$wpdb->prepare(
+				sprintf(
+					"SELECT comments.comment_ID, comments.comment_post_ID, comments.comment_author, users.display_name
+					FROM {$wpdb->comments} comments
+					INNER JOIN {$wpdb->users} users
+						ON users.ID = comments.user_id
+					WHERE comments.comment_type = %%s
+					AND comments.comment_author IN ( %s )",
+					implode( ', ', array_fill( 0, count( $names ), '%s' ) )
+				),
+				array_merge( array( Rsvp::COMMENT_TYPE ), $names )
+			)
+		);
+
+		foreach ( $rsvps as $rsvp ) {
+			if ( '' === $rsvp->display_name || $rsvp->display_name === $rsvp->comment_author ) {
+				continue;
+			}
+
+			// Not wp_update_comment(), which would run the hooks for an edited comment.
+			$wpdb->update(
+				$wpdb->comments,
+				array( 'comment_author' => $rsvp->display_name ),
+				array( 'comment_ID' => $rsvp->comment_ID ),
+				array( '%s' ),
+				array( '%d' )
+			);
+
+			clean_comment_cache( (int) $rsvp->comment_ID );
+			Rsvp_Cache::delete( (int) $rsvp->comment_post_ID );
+		}
+	}
+
+	/**
+	 * Gets the name an anonymous RSVP is shown under, in every installed language.
+	 *
+	 * The name was saved in the language of the request that saved it, which
+	 * can be the site's, the member's, or one the site used before.
+	 *
+	 * @return string[] The names, without duplicates.
+	 */
+	private function get_anonymous_names(): array {
+		$names = array( 'Anonymous' );
+
+		foreach ( array_merge( array( get_locale() ), get_available_languages() ) as $locale ) {
+			$switched = switch_to_locale( $locale );
+
+			// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- GatherPress's own string, as it saved it.
+			$names[] = __( 'Anonymous', 'gatherpress' );
+
+			if ( $switched ) {
+				restore_previous_locale();
+			}
+		}
+
+		return array_values( array_unique( $names ) );
 	}
 
 	/**
