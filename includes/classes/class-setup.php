@@ -573,6 +573,57 @@ class Setup {
 		$this->rename_venue_map_blocks_in_widgets();
 		$this->migrate_renamed_settings( '0.38.0' );
 		$this->migrate_renamed_network_settings( '0.38.0' );
+		$this->remove_deleted_rsvp_terms();
+	}
+
+	/**
+	 * Removes the term rows that deleted RSVPs left behind.
+	 *
+	 * WordPress deletes a comment's meta with the comment, but not its terms.
+	 * Before 0.38.0, a deleted RSVP left its status and provider rows in
+	 * wp_term_relationships, and the term counts still included it. Flags are
+	 * covered too, for RSVPs deleted while GatherPress was not active.
+	 *
+	 * Only rows with no comment at all are removed: a trashed RSVP keeps its
+	 * terms, since it can be restored. The counts are updated even when no row
+	 * is removed, so a run that stopped in between is completed by the next.
+	 *
+	 * @return void
+	 */
+	private function remove_deleted_rsvp_terms(): void {
+		global $wpdb;
+
+		$taxonomies = array(
+			'_gatherpress_rsvp_status',
+			'_gatherpress_rsvp_provider',
+			'_gatherpress_rsvp_flag',
+		);
+
+		foreach ( $taxonomies as $taxonomy ) {
+			$wpdb->query(
+				$wpdb->prepare(
+					"DELETE relationships FROM {$wpdb->term_relationships} AS relationships
+					INNER JOIN {$wpdb->term_taxonomy} AS taxonomies
+						ON taxonomies.term_taxonomy_id = relationships.term_taxonomy_id
+					LEFT JOIN {$wpdb->comments} AS comments
+						ON comments.comment_ID = relationships.object_id
+					WHERE taxonomies.taxonomy = %s
+					AND comments.comment_ID IS NULL",
+					$taxonomy
+				)
+			);
+
+			$term_taxonomy_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT term_taxonomy_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = %s",
+					$taxonomy
+				)
+			);
+
+			if ( ! empty( $term_taxonomy_ids ) && taxonomy_exists( $taxonomy ) ) {
+				wp_update_term_count_now( array_map( 'intval', $term_taxonomy_ids ), $taxonomy );
+			}
+		}
 	}
 
 	/**
