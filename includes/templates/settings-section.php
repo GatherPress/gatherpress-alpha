@@ -111,6 +111,13 @@ $gatherpress_alpha_badge = static function ( bool $gatherpress_alpha_pending ): 
 		<li><?php esc_html_e( 'On multisite, rename the network\'s copies of these settings, and the network\'s list of settings its sites inherit', 'gatherpress-alpha' ); ?></li>
 	</ul>
 	<p><em><?php esc_html_e( 'Until GatherPress 0.39.0 the old names are still read, so saved values keep working until this runs. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
+
+	<p><strong><?php esc_html_e( 'Deleted RSVPs Cleaned Up:', 'gatherpress-alpha' ); ?></strong></p>
+	<p><?php esc_html_e( 'Before GatherPress 0.38.0, deleting an RSVP left its status and provider behind in the database. GatherPress 0.38.0 removes them with the RSVP. This migration will:', 'gatherpress-alpha' ); ?></p>
+	<ul>
+		<li><?php esc_html_e( 'Remove what RSVPs deleted in the past left behind, and correct the counts that still included them', 'gatherpress-alpha' ); ?></li>
+	</ul>
+	<p><em><?php esc_html_e( 'Existing RSVPs do not change, including those in the trash. It is safe to run more than once.', 'gatherpress-alpha' ); ?></em></p>
 </details>
 
 <details class="gatherpress-alpha-version">

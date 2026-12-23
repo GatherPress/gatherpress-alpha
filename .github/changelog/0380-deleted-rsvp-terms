@@ -1,0 +1,4 @@
+Significance: minor
+Type: added
+
+Add to the 0.38.0 migration the removal of the status, provider, and flag rows that deleted RSVPs left in the database, and correct the counts of those terms.
