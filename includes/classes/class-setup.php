@@ -14,6 +14,7 @@ use GatherPress\Core\Event;
 use GatherPress\Core\Geo_Sync;
 use GatherPress\Core\Rsvp;
 use GatherPress\Core\Rsvp\Cache as Rsvp_Cache;
+use GatherPress\Core\Rsvp\Occurrence_Link;
 use GatherPress\Core\Rsvp_Query;
 use GatherPress\Core\Traits\Singleton;
 use GatherPress\Core\Settings;
@@ -584,6 +585,7 @@ class Setup {
 		$this->remove_deleted_rsvp_terms();
 		$this->restore_member_rsvp_names();
 		$this->add_external_rsvp_keys();
+		$this->remove_duplicate_external_rsvps();
 	}
 
 	/**
@@ -638,6 +640,73 @@ class Setup {
 			clean_comment_cache( (int) $rsvp->comment_ID );
 		}
 	}
+	/**
+	 * Removes a person's older RSVP when they have two for the same event.
+	 *
+	 * On GatherPress 0.38.0, someone whose RSVP had no key yet got a second one
+	 * when they changed it. Both count, and withdrawing the newer one would
+	 * bring the older one back. The newest is kept, as it is the one GatherPress
+	 * finds. Runs after the keys are added, since they tell who an RSVP is for.
+	 *
+	 * Only approved RSVPs with the same provider, ID, event and occurrence are
+	 * duplicates. The older one is deleted the way withdrawing deletes it, so it
+	 * goes to the trash unless the site has the trash turned off.
+	 *
+	 * @return void
+	 */
+	private function remove_duplicate_external_rsvps(): void {
+		global $wpdb;
+
+		// Newest first, in the order GatherPress looks them up. DISTINCT, so a repeated meta row
+		// doesn't make an RSVP its own duplicate.
+		$rsvps = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DISTINCT comments.comment_ID, comments.comment_post_ID, comments.comment_agent,
+					comments.comment_date_gmt, meta.meta_value
+				FROM {$wpdb->commentmeta} meta
+				INNER JOIN {$wpdb->comments} comments
+					ON comments.comment_ID = meta.comment_id
+				WHERE meta.meta_key = %s
+				AND meta.meta_value <> ''
+				AND comments.comment_type = %s
+				AND comments.comment_approved = '1'
+				ORDER BY comments.comment_date_gmt DESC, comments.comment_ID DESC",
+				'gatherpress_rsvp_external_id',
+				Rsvp::COMMENT_TYPE
+			)
+		);
+
+		$people = array();
+
+		foreach ( $rsvps as $rsvp ) {
+			// Only a key says who an RSVP is for. Anything else in the column, such as a browser, does not.
+			if ( str_ends_with( $rsvp->comment_agent, '/' . $rsvp->meta_value ) ) {
+				$people[ $rsvp->comment_post_ID . ' ' . $rsvp->comment_agent ][] = (int) $rsvp->comment_ID;
+			}
+		}
+
+		foreach ( $people as $person => $comment_ids ) {
+			if ( count( $comment_ids ) < 2 ) {
+				continue;
+			}
+
+			$kept = array();
+
+			foreach ( $comment_ids as $comment_id ) {
+				// A person can have an RSVP for each occurrence of a repeating event.
+				$occurrence = (string) Occurrence_Link::get_instance()->occurrence_of( $comment_id );
+
+				if ( isset( $kept[ $occurrence ] ) ) {
+					wp_delete_comment( $comment_id );
+				}
+
+				$kept[ $occurrence ] = true;
+			}
+
+			Rsvp_Cache::delete( (int) $person );
+		}
+	}
+
 
 	/**
 	 * Gives members' RSVPs stored under a placeholder the name of their account again.
