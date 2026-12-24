@@ -14,6 +14,8 @@ use GatherPress\Core\Event;
 use GatherPress\Core\Geo_Sync;
 use GatherPress\Core\Rsvp;
 use GatherPress\Core\Rsvp\Cache as Rsvp_Cache;
+use GatherPress\Core\Rsvp\External_Id;
+use GatherPress\Core\Rsvp\Occurrence_Link;
 use GatherPress\Core\Rsvp_Query;
 use GatherPress\Core\Traits\Singleton;
 use GatherPress\Core\Settings;
@@ -583,6 +585,152 @@ class Setup {
 		$this->migrate_renamed_network_settings( '0.38.0' );
 		$this->remove_deleted_rsvp_terms();
 		$this->restore_member_rsvp_names();
+		$this->link_external_rsvps();
+		$this->remove_duplicate_external_rsvps();
+	}
+
+	/**
+	 * Adds RSVPs with an external ID to the table GatherPress 0.38.0 finds them by.
+	 *
+	 * Before 0.38.0 the ID was saved in comment meta only. Without a row in the
+	 * table, the same person's next RSVP would be added beside the first
+	 * instead of changing it.
+	 *
+	 * Only RSVPs without a row get one, so running this again changes nothing.
+	 * One without a provider can't have a row.
+	 *
+	 * An RSVP that also has an account or an email address is left out. Saving
+	 * an RSVP with an external ID could overwrite someone else's before 0.38.0,
+	 * and those show that it did. It stays theirs.
+	 *
+	 * @return void
+	 */
+	private function link_external_rsvps(): void {
+		global $wpdb;
+
+		$external = External_Id::get_instance();
+
+		// On a network, this can reach a site before a visit to it has created the table.
+		if ( ! $external->is_ready() ) {
+			$external->create_table();
+		}
+
+		$rsvps = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT comments.comment_ID, terms.slug, meta.meta_value
+				FROM {$wpdb->commentmeta} meta
+				INNER JOIN {$wpdb->comments} comments
+					ON comments.comment_ID = meta.comment_id
+				INNER JOIN {$wpdb->term_relationships} relationships
+					ON relationships.object_id = comments.comment_ID
+				INNER JOIN {$wpdb->term_taxonomy} taxonomies
+					ON taxonomies.term_taxonomy_id = relationships.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} terms
+					ON terms.term_id = taxonomies.term_id
+				LEFT JOIN %i links
+					ON links.comment_id = comments.comment_ID
+				WHERE meta.meta_key = %s
+				AND comments.comment_type = %s
+				AND comments.user_id = 0
+				AND comments.comment_author_email = ''
+				AND taxonomies.taxonomy = %s
+				AND links.comment_id IS NULL",
+				External_Id::table(),
+				'gatherpress_rsvp_external_id',
+				Rsvp::COMMENT_TYPE,
+				'_gatherpress_rsvp_provider'
+			)
+		);
+
+		foreach ( $rsvps as $rsvp ) {
+			$external_id = filter_var( $rsvp->meta_value, FILTER_VALIDATE_INT );
+
+			// GatherPress only accepts whole numbers, so it can't read anything else.
+			if ( false !== $external_id ) {
+				$external->link( (int) $rsvp->comment_ID, $rsvp->slug, $external_id );
+			}
+		}
+	}
+
+	/**
+	 * Removes a person's older RSVP when they have two for the same event.
+	 *
+	 * On GatherPress 0.38.0, someone whose RSVP wasn't in the table yet got a
+	 * second one when they changed it. Both count, and withdrawing the newer one
+	 * would bring the older one back. The newest is kept, as it is the one
+	 * GatherPress finds. Runs after the table is filled, since that tells who an
+	 * RSVP is for.
+	 *
+	 * Only approved RSVPs with the same provider, ID, event and occurrence are
+	 * duplicates. The older one is deleted the way withdrawing deletes it, so it
+	 * goes to the trash unless the site has the trash turned off.
+	 *
+	 * @return void
+	 */
+	private function remove_duplicate_external_rsvps(): void {
+		global $wpdb;
+
+		$occurrences = Occurrence_Link::get_instance();
+
+		// Without this table, RSVPs to different occurrences would look like duplicates.
+		if ( ! $occurrences->is_ready() ) {
+			return;
+		}
+
+		// Newest first, and only people with more than one RSVP to an event.
+		$rsvps = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT comments.comment_ID, comments.comment_post_ID, links.provider, links.external_id
+				FROM %i links
+				INNER JOIN {$wpdb->comments} comments
+					ON comments.comment_ID = links.comment_id
+				INNER JOIN (
+					SELECT rsvps.comment_post_ID, people.provider, people.external_id
+					FROM %i people
+					INNER JOIN {$wpdb->comments} rsvps
+						ON rsvps.comment_ID = people.comment_id
+					WHERE rsvps.comment_type = %s
+					AND rsvps.comment_approved = '1'
+					GROUP BY rsvps.comment_post_ID, people.provider, people.external_id
+					HAVING COUNT(*) > 1
+				) repeated
+					ON repeated.comment_post_ID = comments.comment_post_ID
+					AND repeated.provider = links.provider
+					AND repeated.external_id = links.external_id
+				WHERE comments.comment_type = %s
+				AND comments.comment_approved = '1'
+				ORDER BY comments.comment_date_gmt DESC, comments.comment_ID DESC",
+				External_Id::table(),
+				External_Id::table(),
+				Rsvp::COMMENT_TYPE,
+				Rsvp::COMMENT_TYPE
+			)
+		);
+
+		$people = array();
+
+		foreach ( $rsvps as $rsvp ) {
+			$people[ $rsvp->comment_post_ID . ' ' . $rsvp->external_id . ' ' . $rsvp->provider ][] = $rsvp;
+		}
+
+		foreach ( $people as $person ) {
+			$post_id = (int) $person[0]->comment_post_ID;
+			$kept    = array();
+
+			foreach ( $person as $rsvp ) {
+				// A person can have an RSVP for each occurrence of a repeating event. Not occurrence_of(),
+				// which knows of no occurrences while the site has RSVPs turned off.
+				$occurrence = $occurrences->linked_occurrence( (int) $rsvp->comment_ID, $post_id );
+
+				if ( isset( $kept[ $occurrence ] ) ) {
+					wp_delete_comment( (int) $rsvp->comment_ID );
+				}
+
+				$kept[ $occurrence ] = true;
+			}
+
+			Rsvp_Cache::delete( $post_id );
+		}
 	}
 
 	/**
